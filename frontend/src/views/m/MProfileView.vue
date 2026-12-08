@@ -32,6 +32,13 @@
         </span>
         <el-icon :size="14" class="menu-arrow"><ArrowRight /></el-icon>
       </button>
+      <button class="menu-item" type="button" @click="openPassword">
+        <span class="menu-left">
+          <el-icon :size="17"><Lock /></el-icon>
+          修改密码
+        </span>
+        <el-icon :size="14" class="menu-arrow"><ArrowRight /></el-icon>
+      </button>
       <router-link to="/m/credit" class="menu-item">
         <span class="menu-left">
           <el-icon :size="17"><Medal /></el-icon>
@@ -97,6 +104,31 @@
       </template>
     </MSheet>
 
+    <MSheet v-model="pwdSheet" title="修改密码">
+      <div class="m-field">
+        <label class="m-label">原密码</label>
+        <input v-model="pwdForm.oldPassword" class="m-input" type="password" autocomplete="current-password" placeholder="输入当前密码" />
+      </div>
+      <div class="m-field">
+        <label class="m-label">新密码</label>
+        <input v-model="pwdForm.newPassword" class="m-input" type="password" autocomplete="new-password" placeholder="6-20 位" />
+      </div>
+      <div class="m-field" style="margin-bottom: 0">
+        <label class="m-label">确认新密码</label>
+        <input v-model="pwdForm.confirmPassword" class="m-input" type="password" autocomplete="new-password" placeholder="再输入一次新密码" />
+      </div>
+      <p class="sheet-tip" style="margin-top: 10px">修改成功后旧令牌立即失效，需要重新登录。</p>
+      <p v-if="pwdError" class="m-error">{{ pwdError }}</p>
+      <template #footer>
+        <div class="sheet-actions">
+          <button class="m-btn is-ghost" type="button" @click="pwdSheet = false">取消</button>
+          <button class="m-btn" type="button" :disabled="pwdSaving" @click="changePassword">
+            {{ pwdSaving ? '提交中…' : '确认修改' }}
+          </button>
+        </div>
+      </template>
+    </MSheet>
+
     <MSheet v-model="logoutSheet" title="退出登录？">
       <p class="sheet-tip">退出后需要重新输入学号和密码才能继续预约。</p>
       <template #footer>
@@ -115,7 +147,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowRight, Bell, Medal, User } from '@element-plus/icons-vue'
+import { ArrowRight, Bell, Lock, Medal, User } from '@element-plus/icons-vue'
 import MSheet from '@/components/m/MSheet.vue'
 import { bookingApi, userApi } from '@/api'
 import { useUserStore } from '@/stores/user'
@@ -196,6 +228,54 @@ async function save() {
     formError.value = e.message || '保存失败'
   } finally {
     saving.value = false
+  }
+}
+
+const pwdSheet = ref(false)
+const pwdSaving = ref(false)
+const pwdError = ref('')
+const pwdForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
+
+function openPassword() {
+  pwdForm.oldPassword = ''
+  pwdForm.newPassword = ''
+  pwdForm.confirmPassword = ''
+  pwdError.value = ''
+  pwdSheet.value = true
+}
+
+async function changePassword() {
+  if (pwdSaving.value) return
+  pwdError.value = ''
+
+  if (!pwdForm.oldPassword) {
+    pwdError.value = '请输入原密码'
+    return
+  }
+  if (pwdForm.newPassword.length < 6 || pwdForm.newPassword.length > 20) {
+    pwdError.value = '新密码长度需在 6-20 位之间'
+    return
+  }
+  if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+    pwdError.value = '两次输入的新密码不一致'
+    return
+  }
+
+  pwdSaving.value = true
+  try {
+    await userApi.changePassword({
+      oldPassword: pwdForm.oldPassword,
+      newPassword: pwdForm.newPassword
+    })
+    pwdSheet.value = false
+    ElMessage.success('密码已修改，请重新登录')
+    // 后端已让旧令牌失效，本地清理后回登录页
+    await store.logout()
+    router.replace('/m/login')
+  } catch (e) {
+    pwdError.value = e.message || '修改失败'
+  } finally {
+    pwdSaving.value = false
   }
 }
 

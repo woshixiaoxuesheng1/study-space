@@ -65,6 +65,34 @@
             </el-form-item>
           </el-form>
         </div>
+
+        <div class="card-head">
+          <span class="section-title">修改密码</span>
+          <span class="faint">改完旧令牌立即失效，需要重新登录</span>
+        </div>
+        <div class="card-body">
+          <el-form
+            ref="pwdFormRef"
+            :model="pwdForm"
+            :rules="pwdRules"
+            label-width="86px"
+            label-position="left"
+            class="profile-form"
+          >
+            <el-form-item label="原密码" prop="oldPassword">
+              <el-input v-model="pwdForm.oldPassword" type="password" show-password autocomplete="current-password" />
+            </el-form-item>
+            <el-form-item label="新密码" prop="newPassword">
+              <el-input v-model="pwdForm.newPassword" type="password" show-password autocomplete="new-password" placeholder="6-20 位" />
+            </el-form-item>
+            <el-form-item label="确认新密码" prop="confirmPassword">
+              <el-input v-model="pwdForm.confirmPassword" type="password" show-password autocomplete="new-password" />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" :loading="pwdSaving" @click="changePassword">修改密码</el-button>
+            </el-form-item>
+          </el-form>
+        </div>
       </section>
     </div>
   </div>
@@ -135,6 +163,54 @@ async function save() {
     // 拦截器已提示
   } finally {
     saving.value = false
+  }
+}
+
+const pwdFormRef = ref()
+const pwdSaving = ref(false)
+
+const pwdForm = reactive({
+  oldPassword: '',
+  newPassword: '',
+  confirmPassword: ''
+})
+
+const pwdRules = {
+  oldPassword: [{ required: true, message: '请输入原密码', trigger: 'blur' }],
+  newPassword: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, max: 20, message: '密码长度需在 6-20 位之间', trigger: 'blur' }
+  ],
+  confirmPassword: [
+    { required: true, message: '请再次输入新密码', trigger: 'blur' },
+    {
+      validator: (rule, value, callback) => {
+        if (value !== pwdForm.newPassword) callback(new Error('两次输入的新密码不一致'))
+        else callback()
+      },
+      trigger: 'blur'
+    }
+  ]
+}
+
+async function changePassword() {
+  const valid = await pwdFormRef.value?.validate().catch(() => false)
+  if (!valid) return
+
+  pwdSaving.value = true
+  try {
+    await userApi.changePassword({
+      oldPassword: pwdForm.oldPassword,
+      newPassword: pwdForm.newPassword
+    })
+    ElMessage.success('密码已修改，请重新登录')
+    // 后端已让旧令牌失效，本地清理后回登录页
+    await store.logout()
+    router.replace('/login')
+  } catch (e) {
+    // 拦截器已提示（如原密码不正确）
+  } finally {
+    pwdSaving.value = false
   }
 }
 

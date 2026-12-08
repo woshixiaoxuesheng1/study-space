@@ -16,7 +16,9 @@ export const authApi = {
 /* ---------------- 个人中心 A-03 / A-04 ---------------- */
 export const userApi = {
   me: () => request.get('/users/me'),
-  updateMe: (data) => request.put('/users/me', data)
+  updateMe: (data) => request.put('/users/me', data),
+  /** 修改密码：成功后旧令牌立即失效，需要重新登录 */
+  changePassword: (data) => request.put('/users/me/password', data)
 }
 
 /* ---------------- 自习室与座位 A-06 ~ A-13 ---------------- */
