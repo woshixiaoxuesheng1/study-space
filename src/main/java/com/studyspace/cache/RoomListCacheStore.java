@@ -9,8 +9,8 @@ import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -92,8 +92,10 @@ public class RoomListCacheStore {
         try {
             String json = redis.opsForValue().get(key);
             return json == null ? null : objectMapper.readValue(json, VALUE_TYPE);
-        } catch (RuntimeException e) {
-            // 包括 Redis 连不上、存量 JSON 格式对不上（改过字段）两种情况：丢掉即可，下次会重新回填
+        } catch (Exception e) {
+            // 包括 Redis 连不上、存量 JSON 格式对不上（改过字段）两种情况：丢掉即可，下次会重新回填。
+            // 注意这里捕的是 Exception 而不是 RuntimeException：Jackson 2 的 readValue
+            // 会抛受检的 JsonProcessingException，只捕 RuntimeException 编译就过不去
             log.warn("读取自习室列表缓存失败，降级查数据库：key={}, 原因={}", key, e.getMessage());
             return null;
         }
@@ -103,7 +105,7 @@ public class RoomListCacheStore {
     public void put(String key, PageResult<RoomVO> value) {
         try {
             redis.opsForValue().set(key, objectMapper.writeValueAsString(value), ttl);
-        } catch (RuntimeException e) {
+        } catch (Exception e) {
             log.warn("写入自习室列表缓存失败：key={}, 原因={}", key, e.getMessage());
         }
     }

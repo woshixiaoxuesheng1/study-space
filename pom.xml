@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>3.5.6</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>com.studyspce</groupId>
@@ -27,7 +27,7 @@
         <!--springWeb-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-webmvc</artifactId>
+            <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
         <!--lombok-->
         <dependency>
@@ -41,10 +41,10 @@
             <artifactId>mysql-connector-j</artifactId>
             <scope>runtime</scope>
         </dependency>
-        <!--mybatis-plus（Spring Boot 4 专用 starter）-->
+        <!--mybatis-plus（Spring Boot 3 专用 starter）-->
         <dependency>
             <groupId>com.baomidou</groupId>
-            <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
+            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
             <version>3.5.18.1</version>
         </dependency>
         <!--参数校验 @NotBlank / @Email 等-->
@@ -58,15 +58,13 @@
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
         <!--RabbitMQ：预约通知异步投递。
-            Spring Boot 4 按协议把 AMQP 拆成了两个 starter，别选错：
-            · spring-boot-starter-amqp          → AMQP 1.0 通用抽象，不含 RabbitMQ 0-9-1 客户端
-            · spring-boot-starter-amqp-rabbitmq → AMQP 1.0，核心类是 RabbitAmqpTemplate
-            而本项目用的 RabbitTemplate 属于 AMQP 0-9-1（spring-rabbit），Boot 4.2 已不再为它
-            提供自动配置，所以直接引 spring-rabbit，由 mq/RabbitMqConfig 手工装配。
-            版本由 spring-boot-dependencies 的 BOM 统一管理（spring-amqp 4.2.0）-->
+            Spring Boot 3.x 的 spring-boot-starter-amqp 就是 AMQP 0-9-1 那条线（spring-rabbit 3.x），
+            连接工厂、RabbitTemplate、RabbitAdmin、监听容器工厂都由 RabbitAutoConfiguration 自动装配，
+            本项目只声明交换机/队列/绑定和一个 JSON 消息转换器（见 mq/RabbitMqConfig）。
+            运行期策略（prefetch、重试次数、requeue）集中在 application.yaml 的 spring.rabbitmq.listener.simple-->
         <dependency>
-            <groupId>org.springframework.amqp</groupId>
-            <artifactId>spring-rabbit</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-amqp</artifactId>
         </dependency>
         <!--JWT-->
         <dependency>

@@ -1,8 +1,8 @@
 # Study Space · 校园自习室智能预约与座位调度系统
 
 ![Java](https://img.shields.io/badge/Java-17-orange)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-6DB33F)
-![Spring Security](https://img.shields.io/badge/Spring%20Security-7-6DB33F)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.6-6DB33F)
+![Spring Security](https://img.shields.io/badge/Spring%20Security-6-6DB33F)
 ![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1)
 ![Redis](https://img.shields.io/badge/Redis-8.x-DC382D)
 ![MyBatis-Plus](https://img.shields.io/badge/MyBatis--Plus-3.5.18-blue)
@@ -107,12 +107,12 @@
 | 层次 | 选型 | 版本 | 说明 |
 | --- | --- | --- | --- |
 | 语言 | Java | 源码级别 17（运行 JDK 25） | — |
-| 框架 | Spring Boot | 4.2.0 | Boot 4 的 Web 模块为 `spring-boot-starter-webmvc` |
-| 安全 | Spring Security + JWT | 7 / 0.12.7 | 基于 JJWT 实现无状态鉴权，认证失败由 `SecurityConfig` 直接输出 JSON |
-| 持久层 | MyBatis-Plus | 3.5.18.1 | `mybatis-plus-spring-boot4-starter` |
+| 框架 | Spring Boot | 3.5.6 | Web 模块为 `spring-boot-starter-web` |
+| 安全 | Spring Security + JWT | 6 / 0.12.7 | 基于 JJWT 实现无状态鉴权，认证失败由 `SecurityConfig` 直接输出 JSON |
+| 持久层 | MyBatis-Plus | 3.5.18.1 | `mybatis-plus-spring-boot3-starter` |
 | 数据库 | MySQL | 8.0 | 6 张表，`booking` 表核心 |
 | 缓存 | Redis | 8.x | 登录白名单 / 会话快照 / 登录失败计数；自习室列表缓存；通知消费幂等标记 |
-| 消息队列 | RabbitMQ | 4.4.1 | AMQP 0-9-1（`spring-rabbit` 4.2），预约通知异步投递 + 死信队列 |
+| 消息队列 | RabbitMQ | 4.4.1 | `spring-boot-starter-amqp`（AMQP 0-9-1），预约通知异步投递 + 死信队列 |
 | 校验 | Spring Validation | — | `@Valid` + 全局异常处理 |
 | 构建 | Maven | 3.9.x | `mvn spring-boot:run` |
 
@@ -267,7 +267,7 @@ room:list:page:{page}:size:{size}:status:{status}:kw:{keyword}   TTL 10 分钟
 2. **投递失败不抛**：`convertAndSend` 外面套了 try-catch，只记 error 日志。RabbitMQ 挂掉时预约照样成功——通知是"尽力而为"，不是"必须成功"。
 3. **消费端幂等**：RabbitMQ 是**至少一次**投递，消费者 ack 前宕机会重投。用 `messageId` 做 Redis `SET NX` 占位，重复消息直接跳过；若落库失败，会把刚写的标记删掉再抛异常，否则重投那次会被自己刚写的标记挡住，通知永久丢失。
 
-**失败兜底**：消费抛异常 → 拦截器重试（首次 + 2 次，1s/2s 退避）→ 仍失败则 reject 且不重回队列 → 按队列上的 `dead-letter-exchange` 转进 `study.notify.dlq`，管理台里能看到堆积，人工处理而不是悄悄丢掉。
+**失败兜底**：消费抛异常 → 容器按 `spring.rabbitmq.listener.simple.retry` 重试（首次 + 2 次，1s/2s 退避）→ 仍失败则 reject 且不重回队列 → 按队列上的 `dead-letter-exchange` 转进 `study.notify.dlq`，管理台里能看到堆积，人工处理而不是悄悄丢掉。
 
 **为什么"即将开始"提醒用定时扫描，不用延迟队列**：
 
@@ -374,6 +374,45 @@ D:\develop\RabbitMQ-4.4.1\start-rabbitmq.bat
 - 管理台：<http://localhost:15672>（同样 `guest / guest`），能在 Queues 里看到 `study.notify.queue` 的 ready / consumers，演示时很直观
 - 首次启动若提示 `PRECONDITION_FAILED`，说明 broker 上留着属性不一致的旧队列，去管理台把 `study.notify.*` 删掉后重启即可
 
+### 使用虚拟机上的 Redis / RabbitMQ
+
+`application.yaml` 里这两个中间件的地址都写成「环境变量 + 默认值」形式，默认值指向虚拟机 `192.168.200.128`：
+
+| 中间件 | 环境变量 | 默认值 |
+| --- | --- | --- |
+| Redis | `REDIS_HOST` / `REDIS_PORT` / `REDIS_DB` / `REDIS_PASSWORD` | `192.168.200.128` / `6379` / `0` / 空 |
+| RabbitMQ | `RABBITMQ_HOST` / `RABBITMQ_PORT` / `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD` / `RABBITMQ_VHOST` | `192.168.200.128` / `5672` / `guest` / `guest` / `/` |
+
+切换环境不用改代码，启动前设置变量即可：
+
+```bash
+# 连虚拟机（账号或密码与默认不同时）
+REDIS_PASSWORD=study123 RABBITMQ_USERNAME=study RABBITMQ_PASSWORD=study123 \
+java -jar target/study-space-0.0.1-SNAPSHOT.jar
+
+# 切回本机
+REDIS_HOST=127.0.0.1 RABBITMQ_HOST=127.0.0.1 java -jar target/study-space-0.0.1-SNAPSHOT.jar
+```
+
+**两个必踩的坑：**
+
+1. **RabbitMQ 的 `guest` 只允许本机连接**。虚拟机上的 broker 若没额外建远程账号，从宿主机连 `guest` 会被拒，日志里是 `PLAIN login refused: user 'guest' can only connect via localhost`。解决办法二选一：
+   - 在虚拟机上建远程账号（只需一次）：
+     ```bash
+     rabbitmqctl add_user study study123
+     rabbitmqctl set_permissions -p / study ".*" ".*" ".*"
+     ```
+   - 不想动虚拟机配置，就走 SSH 端口转发，让连接在 broker 看来来自本机：
+     ```bash
+     ssh -L 6379:127.0.0.1:6379 -L 5672:127.0.0.1:5672 -L 15672:127.0.0.1:15672 root@192.168.200.128
+     # 另开终端
+     REDIS_HOST=127.0.0.1 RABBITMQ_HOST=127.0.0.1 java -jar target/study-space-0.0.1-SNAPSHOT.jar
+     ```
+     这个方式同时绕过 Redis 的 `bind 127.0.0.1` 与 `protected-mode`，虚拟机上什么都不用改。
+
+2. **Redis 若开了 `requirepass`，必须设 `REDIS_PASSWORD`**，否则启动后第一次登录直接 500，日志里是 `NOAUTH Authentication required`。
+
+
 ### 1. 初始化数据库
 
 ```bash
@@ -440,6 +479,27 @@ curl "http://localhost:8080/api/notifications?page=1&size=5" \
 curl "http://localhost:8080/api/notifications/unread-count" \
   -H "Authorization: Bearer <token>"
 ```
+
+---
+
+## 前端界面（frontend）
+
+前端在 `frontend/` 目录，Vue 3 + Vite + Element Plus，接口通过 5173 → 8080 的代理转发，无需额外配置跨域。
+
+```bash
+cd frontend
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # 产物在 frontend/dist
+```
+
+学生端：自习室列表（带实时空闲统计）、选座预约（日期 + 时段 + 座位图）、我的预约（签到 / 签退 / 取消）、签到页（倒计时 + 4 位签到码）、信用分、消息中心、个人中心。
+
+管理端：数据概览（座位状态分布、各自习室入座率、最近违约）、自习室管理（增删改 + 批量生成座位）、违约管理（撤销、手动扣分）。
+
+移动端（APP 端）：学生端的手机布局在 `/m` 下，手机浏览器打开站点根路径会自动进入，电脑上可在用户菜单里点「手机版预览」。包含登录注册、自习室列表、选座预约、我的预约、签到签退、信用分、消息、我的八个页面，底部标签栏导航，选座页用底部操作条和确认抽屉。
+
+前端细节（目录结构、页面与接口对应关系、移动端说明、设计说明）见 [`frontend/README.md`](frontend/README.md)。
 
 ---
 

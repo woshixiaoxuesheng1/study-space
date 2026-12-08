@@ -1,0 +1,494 @@
+/* ==========================================================================
+   移动端（APP 端）
+   与桌面端共用 index.css 里的设计令牌，布局改成「底部标签栏 + 单列卡片」，
+   触控目标不小于 44px。桌面浏览器访问 /m 时按 430px 居中显示，方便投屏演示。
+   ========================================================================== */
+
+.m-app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 430px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  background: var(--page-bg);
+  overflow-x: hidden;
+}
+
+/* 桌面端打开时给个边界，避免内容铺满整个屏幕看起来像"没做完" */
+@media (min-width: 900px) {
+  body {
+    background: #e9eef4;
+  }
+
+  .m-app {
+    min-height: 100dvh;
+    box-shadow: 0 0 0 1px rgba(16, 32, 46, 0.06), 0 24px 60px rgba(16, 32, 46, 0.12);
+  }
+}
+
+/* 移动端的全局提示条要给状态栏/刘海留出位置 */
+body.is-m-app .el-message {
+  top: calc(14px + env(safe-area-inset-top));
+}
+
+/* ---------- 页面容器 ---------- */
+.m-page {
+  flex: 1;
+  padding: 0 16px calc(78px + env(safe-area-inset-bottom));
+}
+
+.m-page.is-plain {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+}
+
+/* 详情类页面自带底部操作条，不需要给标签栏留位置 */
+.m-page.has-actionbar {
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+}
+
+/* ---------- 顶部标题 ---------- */
+.m-head {
+  padding: calc(18px + env(safe-area-inset-top)) 0 12px;
+}
+
+.m-head-title {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.3px;
+  color: var(--ink-900);
+}
+
+.m-head-sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--ink-500);
+}
+
+/* ---------- 导航条 ---------- */
+.m-navbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: calc(8px + env(safe-area-inset-top)) 0 8px;
+}
+
+.m-navbar-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin-left: -8px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-700);
+  cursor: pointer;
+}
+
+.m-navbar-back:active {
+  background: rgba(16, 32, 46, 0.06);
+}
+
+.m-navbar-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink-900);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 卡片 ---------- */
+.m-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+
+.m-card + .m-card {
+  margin-top: 12px;
+}
+
+.m-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+/* ---------- 按钮 ---------- */
+.m-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 46px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--brand-600);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+.m-btn:active:not(:disabled) {
+  transform: scale(0.985);
+  opacity: 0.9;
+}
+
+.m-btn:disabled {
+  background: #c8d5e2;
+  color: #fff;
+  cursor: not-allowed;
+}
+
+.m-btn.is-block {
+  width: 100%;
+}
+
+.m-btn.is-ghost {
+  background: #fff;
+  border-color: var(--line);
+  color: var(--ink-700);
+}
+
+.m-btn.is-ghost:disabled {
+  background: #f6f9fc;
+  color: var(--ink-300);
+}
+
+.m-btn.is-danger {
+  background: #fff;
+  border-color: #f1cccc;
+  color: var(--seat-inuse);
+}
+
+.m-btn.is-sm {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+/* ---------- 表单 ---------- */
+.m-field {
+  margin-bottom: 14px;
+}
+
+.m-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  color: var(--ink-500);
+}
+
+.m-input {
+  display: block;
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink-900);
+  font-size: 15px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.m-input::placeholder {
+  color: var(--ink-300);
+}
+
+.m-input:focus {
+  border-color: var(--brand-500);
+  box-shadow: 0 0 0 3px rgba(24, 95, 165, 0.1);
+}
+
+.m-error {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--seat-inuse);
+}
+
+/* ---------- 标签 ---------- */
+.m-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* ---------- 横向滚动条（日期、筛选） ---------- */
+.m-scroll-x {
+  display: flex;
+  gap: 8px;
+  margin: 0 -16px;
+  padding: 2px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.m-scroll-x::-webkit-scrollbar {
+  display: none;
+}
+
+.m-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 56px;
+  height: 52px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink-700);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.m-chip.is-active {
+  border-color: var(--brand-600);
+  background: var(--brand-600);
+  color: #fff;
+}
+
+.m-chip.is-filter {
+  flex-direction: row;
+  height: 34px;
+  min-width: 0;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.m-chip.is-active.is-filter {
+  font-weight: 500;
+}
+
+/* ---------- 分段控件 ---------- */
+.m-segment {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: #eaf0f6;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.m-segment::-webkit-scrollbar {
+  display: none;
+}
+
+.m-segment-item {
+  flex: 1 0 auto;
+  height: 34px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-500);
+  font-size: 13px;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.m-segment-item.is-active {
+  background: #fff;
+  color: var(--ink-900);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(16, 32, 46, 0.12);
+}
+
+/* ---------- 底部标签栏 ---------- */
+.m-tabbar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  width: 100%;
+  max-width: 430px;
+  margin: 0 auto;
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+}
+
+.m-tab {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 0 4px;
+  color: var(--ink-400);
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+
+.m-tab.is-active {
+  color: var(--brand-600);
+  font-weight: 600;
+}
+
+.m-tab-badge {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  margin-left: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--seat-inuse);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* ---------- 底部固定操作条 ---------- */
+.m-actionbar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 25;
+  width: 100%;
+  max-width: 430px;
+  margin: 0 auto;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+}
+
+/* ---------- 底部抽屉 ---------- */
+.m-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(16, 32, 46, 0.42);
+}
+
+.m-sheet {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 61;
+  width: 100%;
+  max-width: 430px;
+  margin: 0 auto;
+  padding: 8px 20px calc(20px + env(safe-area-inset-bottom));
+  border-radius: 20px 20px 0 0;
+  background: #fff;
+}
+
+.m-sheet-grip {
+  width: 36px;
+  height: 4px;
+  margin: 4px auto 14px;
+  border-radius: 2px;
+  background: #dde5ee;
+}
+
+.m-sheet-title {
+  margin-bottom: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.m-sheet-enter-active,
+.m-sheet-leave-active {
+  transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.m-sheet-enter-from,
+.m-sheet-leave-to {
+  transform: translateY(100%);
+}
+
+.m-mask-enter-active,
+.m-mask-leave-active {
+  transition: opacity 0.24s ease;
+}
+
+.m-mask-enter-from,
+.m-mask-leave-to {
+  opacity: 0;
+}
+
+/* ---------- 空状态与加载 ---------- */
+.m-empty {
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--ink-400);
+  font-size: 13px;
+}
+
+.m-empty-title {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--ink-700);
+}
+
+/* ---------- 列表行 ---------- */
+.m-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 0;
+  font-size: 14px;
+}
+
+.m-row + .m-row {
+  border-top: 1px solid var(--line-soft);
+}
+
+.m-row-label {
+  color: var(--ink-500);
+  font-size: 13px;
+}
+
+.m-row-value {
+  color: var(--ink-900);
+  text-align: right;
+}

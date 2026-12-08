@@ -14,26 +14,47 @@ spring:
       maximum-pool-size: 20
       connection-timeout: 30000
   # Redis：存登录状态（白名单 + 会话快照）、登录失败次数、自习室列表缓存
+  # 默认连本机；要换实例（比如虚拟机）设环境变量即可，不必改代码：
+  #   换实例：REDIS_HOST=x.x.x.x REDIS_PASSWORD=xxx
   data:
     redis:
-      host: 127.0.0.1
-      port: 6379
-      database: 0
-      # 本机开发没设密码，有密码时填 password
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      database: ${REDIS_DB:0}
+      # 留空表示不发 AUTH；虚拟机上的 Redis 若设了 requirepass 必须填
+      password: ${REDIS_PASSWORD:}
       timeout: 3s
       lettuce:
         shutdown-timeout: 200ms
-  # RabbitMQ：预约通知的异步投递。
-  # 本机装的是便携版，账号密码都是默认的 guest/guest，guest 只允许本机连接。
-  # 注意：Spring Boot 4.2 没有为传统 RabbitTemplate 提供自动配置，
-  # 这几个属性由 mq/RabbitMqConfig 里的 @Value 读取后手工装配连接工厂，
-  # 所以 property 名字保持标准，但不要指望 spring.rabbitmq.listener.* 生效
+  # RabbitMQ：预约通知的异步投递。默认连本机。
+  # 注意 guest 账号受 loopback_users 限制，只允许本机连接；
+  # 要连别的机器必须建远程账号并覆盖下面的用户名密码
+  # 连接工厂、RabbitTemplate、RabbitAdmin、监听容器工厂都由 Spring Boot 按这里的属性自动装配，
+  # mq/RabbitMqConfig 只声明交换机/队列/绑定，不再手写这些 bean
   rabbitmq:
-    host: 127.0.0.1
-    port: 5672
-    username: guest
-    password: guest
-    virtual-host: /
+    host: ${RABBITMQ_HOST:127.0.0.1}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    listener:
+      simple:
+        # 一次预取多少条：太大容易让一个消费者独占队列，太小会增加网络往返
+        prefetch: 10
+        acknowledge-mode: auto
+        # 关键：重试用尽后不把消息塞回队列，由队列的 dead-letter 参数转到 study.notify.dlq
+        # 设成 true 的话失败消息会在主队列里无限循环，把后面的正常消息全堵住
+        default-requeue-rejected: false
+        retry:
+          # 开启后重试用尽会抛 AmqpRejectAndDontRequeueException（等价于以前手写的
+          # RejectAndDontRequeueRecoverer），消息随即进死信队列
+          enabled: true
+          # 总尝试次数（含首次）：3 表示首次 + 重试 2 次
+          max-attempts: 3
+          # 退避：首次 1 秒，之后每次乘 2，最长不超过 10 秒
+          initial-interval: 1000ms
+          multiplier: 2.0
+          max-interval: 10000ms
 
 mybatis-plus:
   configuration:
@@ -99,21 +120,12 @@ violation:
   # 信用分页最多带多少条明细，再多就走违约记录分页接口
   recent-limit: 20
 
-# 预约通知：MQ 里的交换机、队列名写在 NotifyConstants 里，这里只放业务节奏与消费策略
+# 预约通知：MQ 里的交换机、队列名写在 NotifyConstants 里，
+# 消费策略（prefetch、重试、requeue）在 spring.rabbitmq.listener.simple 下，这里只放业务节奏
 notify:
   # 预约开始前多少分钟发"即将开始"提醒。
   # 与 booking.check-in-early-minutes 保持一致：签到窗口一开就提醒，学生点开就能签
   remind-minutes: 15
-  # 消费者策略：读不到就用这里的默认值（见 mq/RabbitMqConfig 的 @Value 默认值）
-  consumer:
-    # 一次预取多少条：太大容易让一个消费者独占队列，太小会增加网络往返
-    prefetch: 10
-    # 消费失败后再重试几次（不含第一次）。2 表示总共最多尝试 3 次，仍失败就进死信队列
-    max-retries: 2
-    # 重试间隔：首次 1 秒，之后每次乘 2，最长不超过 10 秒
-    initial-interval-ms: 1000
-    multiplier: 2.0
-    max-interval-ms: 10000
 
 logging:
   level:

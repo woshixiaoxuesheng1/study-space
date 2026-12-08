@@ -1,45 +1,42 @@
 package com.studyspace.mq;
 
 import com.studyspace.constants.NotifyConstants;
-import org.aopalliance.aop.Advice;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
-import org.springframework.amqp.rabbit.annotation.EnableRabbit;
-import org.springframework.amqp.rabbit.config.RetryInterceptorBuilder;
-import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
-import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
-import org.springframework.amqp.rabbit.connection.ConnectionFactory;
-import org.springframework.amqp.rabbit.core.RabbitAdmin;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.amqp.rabbit.retry.RejectAndDontRequeueRecoverer;
-import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
+import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * RabbitMQ 配置：连接、模板、监听容器、交换机队列绑定
+ * RabbitMQ 拓扑配置：交换机、队列、绑定、消息转换器
  *
- * <p><b>为什么这些要手写，而不是靠 Spring Boot 自动配置？</b>
- * Spring Boot 4 按 AMQP 协议把集成拆成了两条线：</p>
+ * <p><b>这里只声明"项目自己的资源"，基础设施交给 Spring Boot 自动装配。</b>
+ * 引入 {@code spring-boot-starter-amqp} 后，{@code RabbitAutoConfiguration} 已经按
+ * {@code spring.rabbitmq.*} 建好了下面这些 bean：</p>
  * <ul>
- *   <li>{@code spring-boot-starter-amqp-rabbitmq} —— AMQP 1.0，自动配置 {@code RabbitAmqpTemplate}；</li>
- *   <li>{@code spring-boot-starter-amqp} —— 只带 AMQP 的通用抽象，<b>不含</b> RabbitMQ 0-9-1 客户端；</li>
+ *   <li>{@code CachingConnectionFactory}（连接与 channel 复用，不用每次发消息重新握手）</li>
+ *   <li>{@code RabbitTemplate}（发送端模板，会自动套用本类声明的 MessageConverter）</li>
+ *   <li>{@code AmqpAdmin}（启动时把本类声明的交换机、队列、绑定真正创建到 broker 上，
+ *       已存在且属性一致时是空操作，所以重复启动不会报错）</li>
+ *   <li>{@code SimpleRabbitListenerContainerFactory}（bean 名就是 {@code rabbitListenerContainerFactory}，
+ *       {@code @RabbitListener} 默认找它）</li>
  * </ul>
- * <p>而传统项目里用的 {@code RabbitTemplate}（{@code spring-rabbit}，AMQP 0-9-1）在 Boot 4.2 里
- * 已经没有对应的自动配置类了。所以这里显式声明连接工厂、RabbitTemplate、
- * 监听容器工厂和 RabbitAdmin，一共几十行，换来的好处是走的仍是那套最通用、
- * 资料最全的 API，升级或迁移时不会因为"自动配置默认值"踩坑。</p>
  *
- * <p><b>@EnableRabbit 必须加：</b>它负责注册 {@code RabbitListenerAnnotationBeanPostProcessor}，
- * 没有它 {@code @RabbitListener} 只是一个不会被谁来处理的注解——表现是消息明明进了队列
- * （管理台里看得见 ready=1），但 consumers 一直是 0，业务方法一次都没被调用。
- * 在 Boot 4.2 之前这个注解由 Boot 的自动配置代劳，现在得自己写。</p>
+ * <p>{@code @EnableRabbit} 同样不用手写：{@code RabbitAnnotationDrivenConfiguration} 在检测到
+ * classpath 上有 {@code @RabbitListener} 时会自动开启注解驱动，注册
+ * {@code RabbitListenerAnnotationBeanPostProcessor}。这一点如果哪天换到没有自动配置的环境，
+ * 表现会非常隐蔽——消息明明进了队列（管理台里 ready=1），但 consumers 一直是 0，
+ * 业务方法一次都不被调用。</p>
+ *
+ * <p><b>运行期策略不在这里写：</b>预取条数、消费失败重试、重试用尽后是否重回队列，
+ * 全部集中在 {@code application.yaml} 的 {@code spring.rabbitmq.listener.simple} 下，
+ * 尤其 {@code retry.max-attempts} 和 {@code default-requeue-rejected: false} 两项，
+ * 决定了失败消息最终会进死信队列而不是把主队列堵死。</p>
  *
  * <p><b>拓扑结构：</b></p>
  * <pre>
@@ -57,105 +54,12 @@ import org.springframework.context.annotation.Configuration;
  * 主队列绑定 {@code notify.#} 一次就能收下所有事件；将来把"违约类"单独拆一个队列，
  * 加一条 {@code notify.violation.*} 的绑定即可，生产者一行都不用改。</p>
  *
- * <p>为什么要有死信队列：消费者处理消息时如果数据库正好不可用，
- * 消息会重试 3 次（次数在 application.yaml 的 {@code notify.consumer.*} 里配），
- * 仍然失败就转到死信队列留存。没有死信队列的话，这类消息要么被无限重投把队列堵死，
- * 要么被直接丢弃再也找不回来。</p>
+ * <p>为什么要有死信队列：消费者处理消息时如果数据库正好不可用，消息会重试到次数上限，
+ * 仍然失败就转到死信队列留存。没有死信队列的话，这类消息要么在主队列里无限重投把后面的
+ * 正常消息全堵住，要么被直接丢弃再也找不回来。</p>
  */
 @Configuration
-@EnableRabbit
 public class RabbitMqConfig {
-
-    // ------------------------------------------------------------------
-    // 连接与模板
-    // ------------------------------------------------------------------
-
-    /**
-     * 连接工厂
-     * <p>{@link CachingConnectionFactory} 会缓存 channel 和连接，不是每次发消息都重新握手。
-     * 参数直接读 {@code spring.rabbitmq.*}，保持和 Spring Boot 的标准属性名一致，
-     * 以后 Boot 恢复了自动配置也能无缝切回去。</p>
-     */
-    @Bean
-    public ConnectionFactory rabbitConnectionFactory(
-            @Value("${spring.rabbitmq.host:127.0.0.1}") String host,
-            @Value("${spring.rabbitmq.port:5672}") int port,
-            @Value("${spring.rabbitmq.username:guest}") String username,
-            @Value("${spring.rabbitmq.password:guest}") String password,
-            @Value("${spring.rabbitmq.virtual-host:/}") String virtualHost) {
-        CachingConnectionFactory factory = new CachingConnectionFactory(host, port);
-        factory.setUsername(username);
-        factory.setPassword(password);
-        factory.setVirtualHost(virtualHost);
-        return factory;
-    }
-
-    /** 发送端模板：生产者用它把消息投到交换机，序列化方式必须和消费端一致 */
-    @Bean
-    public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory) {
-        RabbitTemplate template = new RabbitTemplate(connectionFactory);
-        template.setMessageConverter(rabbitMessageConverter());
-        return template;
-    }
-
-    /**
-     * 管理端：应用启动连上 broker 后，自动创建下面声明的交换机、队列和绑定
-     * <p>已存在且属性一致时是空操作，所以重复启动不会报错；
-     * 属性不一致（比如队列原来没配死信、现在配了）时 broker 会报
-     * {@code PRECONDITION_FAILED}，这时候需要去管理台把旧队列删掉让它重建。</p>
-     */
-    @Bean
-    public RabbitAdmin rabbitAdmin(ConnectionFactory connectionFactory) {
-        return new RabbitAdmin(connectionFactory);
-    }
-
-    /**
-     * 监听容器工厂
-     * <p>{@code @RabbitListener} 默认就找这个名字的 bean，所以不用在注解上显式指定。</p>
-     */
-    @Bean
-    public SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(
-            ConnectionFactory connectionFactory,
-            @Value("${notify.consumer.prefetch:10}") int prefetch,
-            @Value("${notify.consumer.max-retries:2}") int maxRetries,
-            @Value("${notify.consumer.initial-interval-ms:1000}") long initialInterval,
-            @Value("${notify.consumer.multiplier:2.0}") double multiplier,
-            @Value("${notify.consumer.max-interval-ms:10000}") long maxInterval) {
-
-        SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
-        factory.setConnectionFactory(connectionFactory);
-        factory.setMessageConverter(rabbitMessageConverter());
-        // 一次预取 10 条，避免一个消费者把队列全揽走
-        factory.setPrefetchCount(prefetch);
-        // 关键：重试用尽后不把消息塞回队列。队列配了死信交换机，被拒绝的消息会转到死信队列；
-        // 设成 true 的话失败消息会在主队列里无限循环，把后面的正常消息全堵住
-        factory.setDefaultRequeueRejected(false);
-        // 自动 ack：方法正常返回就确认；抛异常则走下面的重试拦截器
-        factory.setAcknowledgeMode(org.springframework.amqp.core.AcknowledgeMode.AUTO);
-        factory.setAdviceChain(retryAdvice(maxRetries, initialInterval, multiplier, maxInterval));
-        return factory;
-    }
-
-    /**
-     * 消费失败重试
-     * <p>无状态重试：不保存上下文，每次重试都重新调一次监听方法，
-     * 对于"写一条通知"这种幂等操作完全够用，也不占内存。</p>
-     *
-     * <p>注意 Spring AMQP 4 的方法名是 {@code maxRetries}（首次之外的重试次数），
-     * 不再是旧版本的 {@code maxAttempts}（总尝试次数）：
-     * maxRetries(2) 表示首次 + 重试 2 次 = 最多 3 次。</p>
-     *
-     * <p>重试次数用尽后由 {@link RejectAndDontRequeueRecoverer} 处理：
-     * 抛一个 AmqpRejectAndDontRequeueException，让容器 reject 消息且不重回队列，
-     * broker 随即把它按队列上的 dead-letter 配置转进死信队列。</p>
-     */
-    private Advice retryAdvice(int maxRetries, long initialInterval, double multiplier, long maxInterval) {
-        return RetryInterceptorBuilder.stateless()
-                .maxRetries(maxRetries)
-                .backOffOptions(initialInterval, multiplier, maxInterval)
-                .recoverer(new RejectAndDontRequeueRecoverer())
-                .build();
-    }
 
     // ------------------------------------------------------------------
     // 交换机与队列
@@ -214,16 +118,15 @@ public class RabbitMqConfig {
     /**
      * JSON 消息转换器
      *
-     * <p>用 {@link JacksonJsonMessageConverter} 而不是 {@code Jackson2JsonMessageConverter}：
-     * Spring Boot 4 默认用 Jackson 3（{@code tools.jackson.*} 包），
-     * 名字里带 2 的那个转换器依赖 Jackson 2（{@code com.fasterxml.jackson.*}），
-     * 本项目编译期并没有 Jackson 2，用它会在运行时报类找不到。</p>
+     * <p>声明的这个 bean 会被自动配置自动套到两处：{@code RabbitTemplate}（发送时把对象序列化成
+     * JSON）和监听容器工厂（消费时把 JSON 反序列化回 {@link BookingNotifyMessage}）。
+     * 两边必须用同一个转换器，否则生产端发的是 JSON、消费端却按 Java 序列化去读，直接报反序列化失败。</p>
      *
-     * <p>消息体里的时间字段都是字符串，不依赖 JavaTime 模块，
-     * 所以直接用无参构造的默认 JsonMapper 就够了。</p>
+     * <p>用 JSON 而不是默认的 Java 序列化：消息在管理台里能直接看懂，
+     * 也不会因为类结构稍作调整（比如加一个字段）就整批消息反序列化失败。</p>
      */
     @Bean
     public MessageConverter rabbitMessageConverter() {
-        return new JacksonJsonMessageConverter();
+        return new Jackson2JsonMessageConverter();
     }
 }
