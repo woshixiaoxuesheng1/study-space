@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.studyspace.common.BusinessException;
 import com.studyspace.common.ResultCode;
 import com.studyspace.constants.UserConstants;
+import com.studyspace.dto.ChangePasswordRequest;
 import com.studyspace.dto.LoginRequest;
 import com.studyspace.dto.RegisterRequest;
 import com.studyspace.dto.UpdateProfileRequest;
@@ -153,6 +154,27 @@ public class UserServiceImpl implements UserService {
 
         userMapper.updateById(user);
         return UserVO.from(requireUser(userId));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void changePassword(Long userId, ChangePasswordRequest request) {
+        User user = requireUser(userId);
+
+        // 先验原密码：令牌被盗时，攻击者不知道原密码，就改不了密码把号彻底夺走
+        if (!passwordEncoder.matches(request.getOldPassword(), user.getPassword())) {
+            throw new BusinessException(ResultCode.ACCOUNT_NOT_FOUND, "原密码不正确");
+        }
+        if (request.getOldPassword().equals(request.getNewPassword())) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "新密码不能与原密码相同");
+        }
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userMapper.updateById(user);
+
+        // 改密后销毁会话：旧令牌立即失效，必须用新密码重新登录（README「改密码后令牌立即失效」）
+        loginSessionStore.destroyByUserId(userId);
+        log.info("用户修改密码成功，旧会话已销毁：userId={}", userId);
     }
 
     private User requireUser(Long userId) {

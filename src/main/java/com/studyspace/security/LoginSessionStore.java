@@ -138,6 +138,20 @@ public class LoginSessionStore {
         }
     }
 
+    /**
+     * 按用户销毁会话：改密码、封号这类场景用。
+     * <p>单会话模式下账号同时只有一个有效令牌，就存在会话快照里；
+     * 把白名单里的令牌和快照一起删掉，旧令牌下一次请求就会被拦成 401。</p>
+     */
+    public void destroyByUserId(Long userId) {
+        String userKey = USER_KEY_PREFIX + userId;
+        Object token = redis.opsForHash().get(userKey, FIELD_TOKEN);
+        if (token != null) {
+            redis.delete(TOKEN_KEY_PREFIX + token);
+        }
+        redis.delete(userKey);
+    }
+
     // ==================== 登录失败次数 / 锁定 ====================
 
     /** 失败次数 +1，返回自增后的次数；第一次失败时给计数器设置过期时间 */

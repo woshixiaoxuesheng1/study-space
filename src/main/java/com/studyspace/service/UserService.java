@@ -1,5 +1,6 @@
 package com.studyspace.service;
 
+import com.studyspace.dto.ChangePasswordRequest;
 import com.studyspace.dto.LoginRequest;
 import com.studyspace.dto.RegisterRequest;
 import com.studyspace.dto.UpdateProfileRequest;
@@ -25,4 +26,7 @@ public interface UserService {
 
     /** 修改自己的昵称、邮箱、手机号（F-03） */
     UserVO updateProfile(Long userId, UpdateProfileRequest request);
+
+    /** 修改密码：校验原密码后更新，并销毁当前会话，旧令牌立即失效，需重新登录 */
+    void changePassword(Long userId, ChangePasswordRequest request);
 }
