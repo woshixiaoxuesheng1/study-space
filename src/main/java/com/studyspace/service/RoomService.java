@@ -6,6 +6,7 @@ import com.studyspace.vo.RoomVO;
 import com.studyspace.dto.SeatBatchRequest;
 import com.studyspace.vo.SeatLayoutVO;
 import com.studyspace.vo.SeatVO;
+import com.studyspace.vo.RecommendedSeatVO;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -38,4 +39,6 @@ public interface RoomService {
 
     /** 查某天某时段的空闲座位（A-13） */
     List<SeatVO> listFreeSeats(Long roomId, LocalDate date, String startTime, String endTime);
+
+    List<RecommendedSeatVO> recommendSeats(Long roomId, LocalDate date, String startTime, String endTime, int limit, Long userId);
 }

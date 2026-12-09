@@ -14,6 +14,8 @@ import com.studyspace.dto.SeatBatchRequest;
 import com.studyspace.vo.SeatLayoutVO;
 import com.studyspace.dto.SeatOccupancy;
 import com.studyspace.vo.SeatVO;
+import com.studyspace.vo.RecommendedSeatVO;
+import com.studyspace.entity.Booking;
 import com.studyspace.entity.Room;
 import com.studyspace.entity.Seat;
 import com.studyspace.mapper.BookingMapper;
@@ -247,6 +249,38 @@ public class RoomServiceImpl implements RoomService {
                 .filter(seat -> !occupancy.containsKey(seat.getId()))
                 .map(seat -> SeatVO.from(seat, RoomConstants.SEAT_STATUS_FREE))
                 .toList();
+    }
+
+    @Override
+    public List<RecommendedSeatVO> recommendSeats(Long roomId, LocalDate date, String startTime, String endTime, int limit, Long userId) {
+        List<SeatVO> free = listFreeSeats(roomId, date, startTime, endTime);
+        Map<String, Long> counts = new HashMap<>();
+        for (Booking b : bookingMapper.selectList(new LambdaQueryWrapper<Booking>().eq(Booking::getUserId, userId)
+                .in(Booking::getStatus, "CHECKED_IN", "COMPLETED"))) {
+            Seat s = seatMapper.selectById(b.getSeatId());
+            if (s != null) counts.merge(s.getSeatType(), 1L, Long::sum);
+        }
+        long total = counts.values().stream().mapToLong(Long::longValue).sum();
+        List<Seat> all = seatMapper.selectList(new LambdaQueryWrapper<Seat>().eq(Seat::getRoomId, roomId));
+        int rows = all.stream().mapToInt(Seat::getRowNo).max().orElse(1);
+        int cols = all.stream().mapToInt(Seat::getColNo).max().orElse(1);
+        double centerRow = (rows + 1) / 2.0, centerCol = (cols + 1) / 2.0;
+        double maxDistance = Math.max(1.0, Math.hypot(Math.max(centerRow - 1, rows - centerRow), Math.max(centerCol - 1, cols - centerCol)));
+        return free.stream().map(seat -> {
+            double pref = total == 0 ? 30.0 : 60.0 * counts.getOrDefault(seat.getSeatType(), 0L) / total;
+            double distance = Math.hypot(seat.getRowNo() - centerRow, seat.getColNo() - centerCol);
+            double position = 40.0 * (1.0 - distance / maxDistance);
+            RecommendedSeatVO vo = new RecommendedSeatVO();
+            vo.setId(seat.getId()); vo.setSeatNo(seat.getSeatNo()); vo.setRowNo(seat.getRowNo()); vo.setColNo(seat.getColNo()); vo.setSeatType(seat.getSeatType());
+            vo.setScore(Math.round((pref + position) * 10.0) / 10.0);
+            List<String> reasons = new ArrayList<>();
+            if (total == 0) reasons.add("暂无历史偏好，按中性分推荐");
+            else if (counts.getOrDefault(seat.getSeatType(), 0L) > 0) reasons.add(switch (seat.getSeatType()) { case "WINDOW" -> "你常订靠窗座"; case "POWER" -> "你常订带插座座"; default -> "你常订普通座"; });
+            if (distance <= maxDistance * 0.25) reasons.add("位置居中");
+            else if (distance <= maxDistance * 0.6) reasons.add("位置较居中");
+            if (reasons.isEmpty()) reasons.add("符合空闲条件");
+            vo.setReasons(reasons); return vo;
+        }).sorted((a, b) -> Double.compare(b.getScore(), a.getScore())).limit(limit).toList();
     }
 
     // ------------------------------------------------------------------

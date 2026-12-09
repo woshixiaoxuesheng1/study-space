@@ -67,6 +67,7 @@ public class SecurityConfig {
                         // GET "/api/violations" 是精确匹配，不会误伤 /api/violations/me 和 /me/credit
                         .requestMatchers(HttpMethod.POST, "/api/violations/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/violations").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/statistics").hasRole("ADMIN")
                         // 其余接口（查自习室、查座位、个人中心、我的违约等）登录即可访问
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex

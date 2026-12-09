@@ -70,9 +70,15 @@
         :row-count="layout.rowCount"
         :col-count="layout.colCount"
         :selected-id="selected?.id"
+        :recommended-ids="recommendations.map(item => item.id)"
         :interactive="canPickSeat"
         @select="onSelect"
       />
+      <div v-if="recommendations.length" class="m-recommend-list">
+        <button v-for="(item, index) in recommendations" :key="item.id" type="button" @click="selectRecommendation(item)">
+          <b>#{{ index + 1 }} {{ item.seatNo }} · {{ item.score }}分</b><span>{{ item.reasons.join('、') }}</span>
+        </button>
+      </div>
       <div v-else class="m-empty">座位布局加载中…</div>
 
       <div v-if="freeLoading" class="loading-hint">正在查询该时段的空闲座位…</div>
@@ -234,6 +240,7 @@ const date = ref(dayjs().format('YYYY-MM-DD'))
 const startTime = ref('')
 const endTime = ref('')
 const freeIds = ref(null)
+const recommendations = ref([])
 const freeLoading = ref(false)
 const slotError = ref('')
 const selected = ref(null)
@@ -359,6 +366,8 @@ async function loadFreeSeats() {
       endTime: endTime.value
     })
     freeIds.value = new Set((res.data || []).map((seat) => seat.id))
+    const recommended = await roomApi.recommendedSeats(roomId.value, { date: date.value, startTime: startTime.value, endTime: endTime.value, limit: 5 })
+    recommendations.value = recommended.data || []
     slotError.value = ''
   } catch (e) {
     freeIds.value = null
@@ -366,6 +375,11 @@ async function loadFreeSeats() {
   } finally {
     freeLoading.value = false
   }
+}
+
+function selectRecommendation(item) {
+  const seat = displaySeats.value.find((value) => value.id === item.id)
+  if (seat?.status === 'FREE') onSelect(seat)
 }
 
 watch([date, startTime, endTime], () => {
@@ -470,6 +484,9 @@ function roomStyle(code) {
 </script>
 
 <style scoped>
+.m-recommend-list { display:grid; gap:7px; margin-top:12px; }
+.m-recommend-list button { display:flex; flex-direction:column; gap:3px; padding:9px 10px; border:1px solid #f3d7a4; border-radius:9px; background:#fffbeb; color:inherit; text-align:left; }
+.m-recommend-list span { color:var(--ink-500); font-size:11px; }
 .room-head {
   margin-bottom: 12px;
 }

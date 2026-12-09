@@ -122,9 +122,15 @@
                 :row-count="layout.rowCount"
                 :col-count="layout.colCount"
                 :selected-id="selected?.id"
+                :recommended-ids="recommendations.map(item => item.id)"
                 :interactive="room.status === 'OPEN' && canBook"
                 @select="onSelectSeat"
               />
+              <div v-if="recommendations.length" class="recommend-list">
+                <div v-for="(item, index) in recommendations" :key="item.id" class="recommend-row" @click="selectRecommendation(item)">
+                  <b>#{{ index + 1 }} {{ item.seatNo }}</b><span>{{ item.score }}分 · {{ item.reasons.join('、') }}</span>
+                </div>
+              </div>
               <EmptyState
                 v-else
                 title="该自习室还没有座位"
@@ -248,6 +254,7 @@ const date = ref(dayjs().format('YYYY-MM-DD'))
 const startTime = ref('')
 const endTime = ref('')
 const freeIds = ref(null)
+const recommendations = ref([])
 const slotError = ref('')
 const selected = ref(null)
 const submitting = ref(false)
@@ -378,6 +385,8 @@ async function loadFreeSeats() {
       endTime: endTime.value
     })
     freeIds.value = new Set((res.data || []).map((seat) => seat.id))
+    const recommended = await roomApi.recommendedSeats(roomId.value, { date: date.value, startTime: startTime.value, endTime: endTime.value, limit: 5 })
+    recommendations.value = recommended.data || []
     slotError.value = ''
   } catch (e) {
     freeIds.value = null
@@ -385,6 +394,11 @@ async function loadFreeSeats() {
   } finally {
     freeLoading.value = false
   }
+}
+
+function selectRecommendation(item) {
+  const seat = displaySeats.value.find((value) => value.id === item.id)
+  if (seat?.status === 'FREE') onSelectSeat(seat)
 }
 
 watch([date, startTime, endTime], () => {
@@ -462,6 +476,9 @@ function shortTime(value) {
 </script>
 
 <style scoped>
+.recommend-list { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.recommend-row { display:flex; flex-direction:column; gap:3px; padding:8px 10px; border:1px solid #f3d7a4; border-radius:8px; background:#fffbeb; cursor:pointer; font-size:12px; }
+.recommend-row span { color:var(--ink-500); }
 .back-row {
   margin-bottom: 14px;
 }

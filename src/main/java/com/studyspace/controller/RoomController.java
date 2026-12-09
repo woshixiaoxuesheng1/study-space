@@ -7,6 +7,8 @@ import com.studyspace.vo.RoomVO;
 import com.studyspace.dto.SeatBatchRequest;
 import com.studyspace.vo.SeatLayoutVO;
 import com.studyspace.vo.SeatVO;
+import com.studyspace.vo.RecommendedSeatVO;
+import com.studyspace.security.SecurityUtils;
 import com.studyspace.service.RoomService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -90,5 +92,14 @@ public class RoomController {
                                           @RequestParam String startTime,
                                           @RequestParam String endTime) {
         return Result.success(roomService.listFreeSeats(id, date, startTime, endTime));
+    }
+
+    @GetMapping("/{id}/recommended-seats")
+    public Result<List<RecommendedSeatVO>> recommendedSeats(@PathVariable Long id,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate date,
+            @RequestParam String startTime, @RequestParam String endTime,
+            @RequestParam(defaultValue = "5") int limit) {
+        if (limit < 1 || limit > 20) throw new com.studyspace.common.BusinessException(com.studyspace.common.ResultCode.PARAM_ERROR, "limit 范围应为 1-20");
+        return Result.success(roomService.recommendSeats(id, date, startTime, endTime, limit, SecurityUtils.currentUser().getId()));
     }
 }

@@ -16,6 +16,7 @@
             @click="canClick(cell) && emit('select', cell)"
           >
             <span class="seat-no">{{ cell.seatNo }}</span>
+            <span v-if="recommendedIds.includes(cell.id)" class="recommend-mark">推荐</span>
             <span v-if="showTypeMark(cell)" class="seat-type">
               {{ SEAT_TYPE[cell.seatType]?.short }}
             </span>
@@ -57,6 +58,7 @@ const props = defineProps({
   interactive: { type: Boolean, default: true },
   showLegend: { type: Boolean, default: true },
   maxWidth: { type: Number, default: 560 }
+  ,recommendedIds: { type: Array, default: () => [] }
 })
 
 const emit = defineEmits(['select'])
@@ -162,6 +164,7 @@ function titleOf(seat) {
   line-height: 1;
   opacity: 0.65;
 }
+.recommend-mark { position:absolute; left:2px; top:2px; font-size:8px; color:#b45309; }
 
 .seat-check {
   position: absolute;

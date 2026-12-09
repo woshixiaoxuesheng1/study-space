@@ -15,6 +15,7 @@
           @click="clickable(cell) && emit('select', cell)"
         >
           <span class="m-seat-no">{{ cell.seatNo }}</span>
+          <span v-if="recommendedIds.includes(cell.id)" class="m-recommend-mark">荐</span>
         </button>
       </template>
     </div>
@@ -36,6 +37,7 @@ const props = defineProps({
   colCount: { type: Number, default: 0 },
   selectedId: { type: [Number, String], default: null },
   interactive: { type: Boolean, default: true }
+  ,recommendedIds: { type: Array, default: () => [] }
 })
 
 const emit = defineEmits(['select'])
@@ -132,6 +134,7 @@ function clickable(seat) {
 .m-seat-no {
   transform: scale(0.96);
 }
+.m-recommend-mark { position:absolute; top:1px; left:2px; font-size:8px; color:#b45309; }
 
 /* 四种座位状态：与桌面端、图例共用同一组颜色 */
 .m-seat.is-free {

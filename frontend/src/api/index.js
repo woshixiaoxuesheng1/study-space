@@ -34,8 +34,11 @@ export const roomApi = {
   /** 批量生成座位：rows / cols */
   generateSeats: (id, data) => request.post(`/rooms/${id}/seats/batch`, data),
   /** 某天某时段的空闲座位：date=2026-11-28 & startTime=14:00:00 & endTime=16:00:00 */
-  freeSeats: (id, params) => request.get(`/rooms/${id}/free-seats`, { params, silent: true })
+  freeSeats: (id, params) => request.get(`/rooms/${id}/free-seats`, { params, silent: true }),
+  recommendedSeats: (id, params) => request.get(`/rooms/${id}/recommended-seats`, { params, silent: true })
 }
+
+export const adminApi = { statistics: (params) => request.get('/admin/statistics', { params }) }
 
 /* ---------------- 预约 A-14 ~ A-17 ---------------- */
 export const bookingApi = {
