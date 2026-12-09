@@ -22,6 +22,8 @@
 - [核心设计](#核心设计)
 - [接口清单](#接口清单)
 - [快速开始](#快速开始)
+- [快速启动（Docker Compose）](#快速启动docker-compose)
+- [并发抢座测试](#并发抢座测试)
 - [配置说明](#配置说明)
 - [演示账号](#演示账号)
 - [开发进度](#开发进度)
@@ -60,6 +62,8 @@
 - 按"几行几列"批量生成座位，自动编号并生成行列坐标
 - 座位布局查询：一次返回整间自习室的行列结构与每个座位的实时状态
 - 空闲座位查询：按日期 + 时间段筛选，已预约 / 使用中 / 停用的座位不返回
+- 座位推荐：在指定时段的可用座位中按加权评分排序，综合考虑座位类型、位置等偏好，优先展示更合适的选择
+- 使用数据统计：管理员可按天数查询预约量、座位使用情况与违约趋势，前端管理端以图表展示统计结果
 
 ### 预约
 
@@ -305,6 +309,8 @@ room:list:page:{page}:size:{size}:status:{status}:kw:{keyword}   TTL 10 分钟
 | GET | `/api/rooms/{id}/seats` | 座位布局与实时状态 | 登录 |
 | POST | `/api/rooms/{id}/seats/batch` | 按行列批量生成座位 | 管理员 |
 | GET | `/api/rooms/{id}/free-seats?date=&startTime=&endTime=` | 查询指定时段空闲座位 | 登录 |
+| GET | `/api/rooms/{roomId}/recommended-seats?date=&startTime=&endTime=&limit=5` | 查询指定时段座位推荐 | 登录 |
+| GET | `/api/admin/statistics?days=30` | 使用数据统计（1-90 天） | 管理员 |
 
 ### 预约
 
@@ -454,6 +460,50 @@ mvn -DskipTests package && java -jar target/study-space-0.0.1-SNAPSHOT.jar
 
 服务默认监听 `8080`。
 
+### 快速启动（Docker Compose）
+
+#### 前置条件
+
+- Docker Desktop（Windows / macOS）或已安装 Compose 插件的 Docker Engine。
+
+在仓库根目录执行：
+
+```bash
+# 构建镜像并启动所有服务
+docker compose up -d --build
+
+# 查看服务日志
+docker compose logs -f
+
+# 停止服务并删除容器、网络及命名数据卷（数据库和 RabbitMQ 数据会一并清除）
+docker compose down -v
+```
+
+首次启动时 MySQL 会执行 `sql/init.sql`，应用会等待 MySQL、Redis 和 RabbitMQ 健康检查通过后启动。请等待 MySQL 初始化完成后再登录。
+
+| 服务 | 访问地址 / 端口 | 说明 |
+| --- | --- | --- |
+| 前端 | <http://localhost:5173> | Nginx 托管页面并代理 `/api` |
+| 后端 | <http://localhost:8080> | Spring Boot API |
+| MySQL | `localhost:3306` | 数据库 `study_space` |
+| Redis | `localhost:6379` | 未配置密码 |
+| RabbitMQ | `localhost:5672` | AMQP，默认账号 `guest / guest` |
+| RabbitMQ 管理台 | <http://localhost:15672> | 默认账号 `guest / guest` |
+
+演示账号见下方「演示账号」表。MySQL root 密码默认是 `123456`，可通过 `MYSQL_ROOT_PASSWORD` 覆盖；覆盖时应用会使用同一个变量连接数据库。修改 `sql/init.sql` 后，已有 MySQL 数据卷不会重新执行初始化脚本，需要先运行 `docker compose down -v` 清除数据卷再启动。
+
+### 并发抢座测试
+
+测试文件：`src/test/java/com/studyspace/ConcurrentBookingTest.java`。测试创建 12 个用户、一个自习室和一个座位，使用线程池与 `CountDownLatch` 同时预约同一座位和时段；断言恰好 1 个请求成功，其余请求冲突，数据库中只有 1 条有效预约。测试数据由测试自行创建，并在结束后清理。
+
+前置条件：本地 MySQL 和 Redis 已启动，且已导入 `sql/init.sql` 中的 `study_space` 数据库。运行命令：
+
+```bash
+mvn -Dtest=ConcurrentBookingTest -DargLine="-Duser.timezone=Asia/Shanghai -Djava.net.preferIPv4Stack=true" test
+```
+
+最近一次结果：并发 12，成功 1，失败 11；失败均为 `SEAT_ALREADY_BOOKED(3004)`。测试汇总为 `Tests run: 1, Failures: 0, Errors: 0`。
+
 ### 4. 验证
 
 ```bash
@@ -562,9 +612,9 @@ npm run build    # 产物在 frontend/dist
 | 自习室列表 Redis 缓存 | ✅ |
 | 站内通知：MQ 异步投递、消息中心、已读管理 | ✅ |
 | 预约提醒（开始前 15 分钟定时扫描 + MQ） | ✅ |
-| 座位推荐（加权评分） | 🚧 |
-| 使用数据统计图表 | 🚧 |
-| Vue 3 前端页面 | 🚧 |
+| 座位推荐（加权评分） | ✅ |
+| 使用数据统计图表 | ✅ |
+| Vue 3 前端页面 | ✅ |
 
 ---
 
