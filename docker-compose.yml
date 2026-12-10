@@ -27,6 +27,8 @@ services:
       TZ: Asia/Shanghai
     ports:
       - "6379:6379"
+    volumes:
+  	 - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -100,3 +102,5 @@ volumes:
     name: study-room-mysql-data
   rabbitmq_data:
     name: study-room-rabbitmq-data
+  redis:
+    name: study-room-redis-data
